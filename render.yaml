@@ -1,9 +1,10 @@
 services:
   - type: web
-    name: hormozi-rag-api
+    name: advanced-rag-api
     env: python
     buildCommand: "cd backend && pip install -r requirements.txt"
     startCommand: "cd backend && python app.py"
+    healthCheckPath: /health
     envVars:
       - key: PINECONE_API_KEY
         sync: false
@@ -11,3 +12,7 @@ services:
         sync: false
       - key: GOOGLE_API_KEY
         sync: false
+      - key: PINECONE_INDEX_NAME
+        value: advanced-rag-index
+      - key: PINECONE_ENVIRONMENT
+        value: gcp-starter

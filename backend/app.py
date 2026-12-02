@@ -1,9 +1,26 @@
+"""FastAPI application for the Base Project for Advanced RAG System."""
+
+import logging
+from typing import Any, Dict, List, Optional
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from chain import RAGChain
+from pydantic import BaseModel, Field
 
-app = FastAPI(title="Hormozi RAG API", version="1.0.0")
+from chain import RAGChain
+from config import HOST, PORT, TOP_K
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger(__name__)
+
+app = FastAPI(
+    title="Base Project for Advanced RAG System",
+    description="Production-ready Retrieval-Augmented Generation (RAG) API",
+    version="1.0.0",
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -13,34 +30,74 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-rag_chain = RAGChain()
+_rag_chain: Optional[RAGChain] = None
+
+
+def get_rag_chain() -> RAGChain:
+    """Lazily initialize and return the RAGChain singleton."""
+    global _rag_chain
+    if _rag_chain is None:
+        _rag_chain = RAGChain()
+    return _rag_chain
+
 
 class QueryRequest(BaseModel):
-    question: str
+    """Request payload for RAG queries."""
+
+    question: str = Field(..., min_length=1, description="User question to answer")
+    top_k: int = Field(default=TOP_K, ge=1, le=20, description="Number of chunks to retrieve")
+
+
+class SourceItem(BaseModel):
+    """Citation metadata for a retrieved chunk."""
+
+    content: str
+    score: float
+    source: str = "unknown"
+    chunk_id: Optional[int] = None
+
 
 class QueryResponse(BaseModel):
+    """Response payload containing the generated answer and source citations."""
+
     answer: str
-    sources: list
+    sources: List[SourceItem]
+
 
 @app.get("/")
-async def root():
-    return {"message": "Alex Hormozi 100M RAG API"}
+async def root() -> Dict[str, str]:
+    """Root endpoint providing basic service metadata."""
+    return {
+        "message": "Base Project for Advanced RAG System API",
+        "status": "running",
+        "docs": "/docs",
+    }
+
 
 @app.post("/query", response_model=QueryResponse)
-async def query_book(request: QueryRequest):
+async def query_documents(request: QueryRequest) -> QueryResponse:
+    """Answer a question using retrieved context from the vector store."""
     try:
-        answer = rag_chain.generate_response(request.question)
-        sources = rag_chain.get_sources(request.question)
-        
-        return QueryResponse(answer=answer, sources=sources)
-    
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        result: Dict[str, Any] = get_rag_chain().query(
+            question=request.question,
+            k=request.top_k,
+        )
+        return QueryResponse(
+            answer=result["answer"],
+            sources=[SourceItem(**src) for src in result["sources"]],
+        )
+    except Exception as exc:
+        logger.exception("Failed to process query")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
 
 @app.get("/health")
-async def health_check():
-    return {"status": "healthy"}
+async def health_check() -> Dict[str, str]:
+    """Health check endpoint for deployment probes."""
+    return {"status": "healthy", "service": "advanced-rag-api"}
+
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+
+    uvicorn.run(app, host=HOST, port=PORT)

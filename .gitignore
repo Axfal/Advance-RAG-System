@@ -1,9 +1,12 @@
 __pycache__/
 *.pyc
+*.pyo
 .DS_Store
 myenv/
+venv/
+.venv/
 .env
 *.sqlite3
 *.log
 *.sh
-
+.pytest_cache/
