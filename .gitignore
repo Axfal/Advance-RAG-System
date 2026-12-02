@@ -7,6 +7,9 @@ venv/
 .venv/
 .env
 *.sqlite3
+*.db
 *.log
 *.sh
 .pytest_cache/
+frontend/node_modules/
+frontend/dist/

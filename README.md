@@ -1,52 +1,84 @@
-# 🚀 Base Project for Advanced RAG System
+# 🚀 NexusRAG — Context-Aware Advanced RAG System
 
-A modular, production-ready **Retrieval-Augmented Generation (RAG)** foundation built with **FastAPI**, **Pinecone**, **Google Generative AI Embeddings**, and **Groq (Llama 3)**. Designed as a clean, extensible starting point for building domain-specific AI knowledge assistants over PDF document collections.
+A production-ready **Context-Aware Retrieval-Augmented Generation (RAG)** platform combining **FastAPI**, **Pinecone**, **Google Generative AI Embeddings**, **Groq / Google Gemini**, **SQLite-persisted Conversational Memory**, **Smart Query Rewriting**, and a **React + Tailwind CSS v4** studio UI.
 
----
-
-## ✨ Key Features
-
-- **Document Ingestion Pipeline**: Automated PDF text extraction and recursive character chunking with configurable chunk sizes and overlap (`backend/loader.py`).
-- **Vector Storage & Retrieval**: High-dimensional semantic indexing via Google `embedding-001` (768-dim) and Pinecone with over-fetched candidate deduplication (`backend/embed_store.py`).
-- **Grounded LLM Generation**: Low-latency inference powered by Groq (`llama3-70b-8192`) with strict context-grounding prompts and source citations (`backend/chain.py`).
-- **Production-Ready REST API**: FastAPI service with Pydantic request/response validation, lazy singleton initialization, CORS middleware, structured logging, and health checks (`backend/app.py`).
-- **Environment-Driven Configuration**: Centralized configuration via environment variables with sensible defaults and `.env.example` template (`backend/config.py`).
-- **One-Click Cloud Deployment**: Preconfigured `render.yaml` blueprint with health-check probing.
+Built to handle both **unstructured PDF knowledge bases** and **structured product catalogs** (`products.csv`) with multi-turn follow-up resolution, price/color/model entity extraction, MMR diversity reranking, optional hybrid web search, and real-time Server-Sent Events (SSE) streaming.
 
 ---
 
-## 🛠️ Tech Stack
+## ✨ Key Capabilities
 
-| Layer | Technology |
-| :--- | :--- |
-| **API Framework** | FastAPI + Uvicorn |
-| **LLM Inference** | Groq (`llama3-70b-8192`) |
-| **Embeddings** | Google Generative AI (`models/embedding-001`) |
-| **Vector Database** | Pinecone |
-| **Document Processing** | PyPDF2 + LangChain Text Splitters |
-| **Deployment** | Render (`render.yaml`) |
+### Backend (Senior GenAI & API Architecture)
+- **Context-Aware Query Intelligence (`app/services/query_processor.py`)**:
+  - Classifies query intent (`price_filter`, `color_filter`, `comparison`, `review`, `recommendation`, `specification`, `general`).
+  - Extracts entities (product categories, model numbers, colors, and price ranges like `under 65k` or `between 50k and 80k`).
+  - Resolves conversational follow-ups (e.g., `"under 60k"`, `"compare them"`, `"reviews?"`) using tracked session state.
+  - Dynamically selects retrieval strategies (MMR diversity reranking vs. Pinecone metadata-filtered similarity search) with progressive fallbacks.
+- **Persistent Memory Management (`app/services/memory_manager.py`)**:
+  - Thread-safe per-session sliding-window chat history + `ConversationContext` (tracks active products, mentioned models, categories, recent intents, and price filters).
+  - Backed by **SQLite** (`backend/data/memory.db`) so conversations survive server restarts.
+  - Full RESTful session CRUD (`/api/v1/sessions`).
+- **Multi-Source Ingestion (`app/services/document_loader.py` & `vector_store.py`)**:
+  - Ingests both **PDF documents** (`backend/PDF/`) and **structured Product CSVs** (`backend/data/products.csv`) into Pinecone.
+  - Supports live file uploads (`POST /api/v1/ingest/upload`) directly from the UI.
+- **Multi-Provider LLM + SSE Streaming (`app/services/llm_service.py`)**:
+  - Supports **Groq** (`llama-3.3-70b-versatile`) and **Google Gemini** (`gemini-2.0-flash`) with real-time token streaming via `/api/v1/query/stream`.
+- **Optional Hybrid Web Search (`app/services/web_search.py`)**:
+  - Automatically augments reviews, comparisons, or low-confidence local results via Serper when `SERPER_API_KEY` is configured.
+- **Production Observability**:
+  - Request ID correlation (`X-Request-ID`), process timing (`X-Process-Time-Ms`), `/health` & `/ready` probes, `/api/v1/stats`, and `/api/v1/diagnose`.
+
+### Frontend (`frontend/` — React + Vite + Tailwind CSS v4)
+- **Real-Time Streaming Chat** with Markdown + GFM table rendering.
+- **Memory & Context Inspector** showing live tracked products, models, price filters, and query-rewrite telemetry.
+- **Session Management Sidebar** to switch, create, or delete persisted conversations.
+- **Knowledge Base Panel** with drag/select `.pdf`/`.csv` upload, one-click catalog sync, and a searchable **Product Catalog Explorer** modal.
+- **Expandable Source Citations** with relevance scores, model badges, prices, and interactive follow-up chips.
 
 ---
 
 ## 📁 Project Structure
 
 ```text
-base-advanced-rag-system/
+Advanced-RAG-System/
 ├── backend/
-│   ├── PDF/                    # Place source PDF documents here
-│   │   └── .gitkeep
-│   ├── .env.example            # Environment variable template
-│   ├── app.py                  # FastAPI server & API endpoints
-│   ├── chain.py                # RAG retrieval + generation pipeline
-│   ├── config.py               # Centralized environment configuration
-│   ├── embed_store.py          # Embedding generation & Pinecone client
-│   ├── loader.py               # PDF loading & recursive text splitting
-│   ├── main.py                 # CLI for ingestion & pipeline testing
-│   └── requirements.txt        # Python dependencies
-├── frontend/                   # Reserved for UI client integration
-│   └── .gitkeep
-├── .gitignore
-├── render.yaml                 # Render deployment configuration
+│   ├── app/
+│   │   ├── api/
+│   │   │   ├── deps.py
+│   │   │   ├── routes_chat.py       # /api/v1/query, /query/stream, /analyze
+│   │   │   ├── routes_health.py     # /health, /ready, /api/v1/stats, /diagnose
+│   │   │   ├── routes_ingest.py     # /api/v1/ingest, /upload, /catalog
+│   │   │   └── routes_sessions.py   # /api/v1/sessions CRUD
+│   │   ├── core/
+│   │   │   ├── config.py            # Centralized typed settings
+│   │   │   ├── exceptions.py        # Domain exceptions & handlers
+│   │   │   └── logging.py           # Structured logging + request IDs
+│   │   ├── models/
+│   │   │   └── schemas.py           # Pydantic request/response models
+│   │   └── services/
+│   │       ├── document_loader.py   # PDF + Product CSV loaders & formatters
+│   │       ├── llm_service.py       # Groq & Gemini with streaming
+│   │       ├── memory_manager.py    # Thread-safe SQLite session memory
+│   │       ├── prompts.py           # Intent-specific prompt templates
+│   │       ├── query_processor.py   # Intent, entities, follow-up resolution
+│   │       ├── rag_pipeline.py      # Main Context-Aware RAG orchestrator
+│   │       ├── vector_store.py      # Pinecone v5+ & MMR reranking
+│   │       └── web_search.py        # Optional Serper web search
+│   ├── data/
+│   │   └── products.csv             # Product catalog dataset
+│   ├── PDF/                         # Source PDF documents
+│   ├── tests/                       # Pytest unit test suite
+│   ├── app.py                       # FastAPI entrypoint
+│   ├── cli.py                       # CLI for ingestion & diagnostics
+│   ├── .env.example
+│   └── requirements.txt
+├── frontend/                        # React + Vite + Tailwind CSS v4 UI
+│   ├── src/
+│   │   ├── components/
+│   │   ├── services/api.js
+│   │   └── App.jsx
+│   └── package.json
+├── render.yaml                      # Render deployment blueprint
 └── README.md
 ```
 
@@ -54,114 +86,50 @@ base-advanced-rag-system/
 
 ## ⚡ Quick Start
 
-### 1. Clone & Install Dependencies
+### 1. Backend Setup
 
 ```bash
-git clone <your-repo-url>
-cd base-advanced-rag-system/backend
+cd backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-```
-
-### 2. Configure Environment Variables
-
-Copy the example environment file and populate your API keys:
-
-```bash
 cp .env.example .env
 ```
 
-Required variables in `backend/.env`:
+Populate `backend/.env` with your API keys (`PINECONE_API_KEY`, `GROQ_API_KEY`, `GOOGLE_API_KEY`, and optionally `SERPER_API_KEY`).
 
-```env
-PINECONE_API_KEY=your_pinecone_api_key_here
-GROQ_API_KEY=your_groq_api_key_here
-GOOGLE_API_KEY=your_google_api_key_here
-```
-
-### 3. Add Your Documents
-
-Place one or more `.pdf` files inside `backend/PDF/`.
-
-### 4. Ingest Documents & Verify Pipeline
+### 2. Ingest Knowledge Base (CSV & PDFs)
 
 ```bash
 cd backend
-
-# Ingest all PDFs from backend/PDF/ into Pinecone
-python main.py --ingest
-
-# Optional: ingest a specific file and run sample test queries
-python main.py --ingest PDF/sample.pdf --test
+python cli.py --ingest-csv
+python cli.py --ingest-pdf
 ```
 
-### 5. Start the API Server
+### 3. Start the Backend API
 
 ```bash
 cd backend
-python app.py
+uvicorn app:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-The API will be available at `http://localhost:8000` with interactive OpenAPI docs at `http://localhost:8000/docs`.
+Interactive OpenAPI docs are available at `http://localhost:8000/docs`.
 
----
-
-## 🔌 API Endpoints
-
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `GET` | `/` | Service metadata and status |
-| `GET` | `/health` | Health check endpoint for readiness/liveness probes |
-| `POST` | `/query` | Submit a question and receive a grounded answer with source citations |
-
-### Example Request
+### 4. Start the Frontend
 
 ```bash
-curl -X POST http://localhost:8000/query \
-  -H "Content-Type: application/json" \
-  -d '{"question": "What are the main topics covered in the knowledge base?", "top_k": 3}'
+cd frontend
+npm install
+npm run dev
 ```
 
-### Example Response
-
-```json
-{
-  "answer": "...",
-  "sources": [
-    {
-      "content": "...",
-      "score": 0.89,
-      "source": "document.pdf",
-      "chunk_id": 4
-    }
-  ]
-}
-```
+Open `http://localhost:5173` in your browser.
 
 ---
 
-## 🔧 Configuration
+## 🧪 Running Tests
 
-All settings can be tuned via environment variables (see `backend/.env.example`):
-
-| Variable | Default | Description |
-| :--- | :--- | :--- |
-| `PINECONE_INDEX_NAME` | `advanced-rag-index` | Target Pinecone index name |
-| `PINECONE_ENVIRONMENT` | `gcp-starter` | Pinecone environment region |
-| `EMBEDDING_MODEL` | `models/embedding-001` | Google Generative AI embedding model |
-| `EMBEDDING_DIMENSION` | `768` | Vector embedding dimension |
-| `LLM_MODEL` | `llama3-70b-8192` | Groq chat completion model |
-| `LLM_TEMPERATURE` | `0.3` | Sampling temperature for responses |
-| `MAX_TOKENS` | `1000` | Maximum tokens generated per response |
-| `CHUNK_SIZE` | `1000` | Character length per document chunk |
-| `CHUNK_OVERLAP` | `200` | Overlap between consecutive chunks |
-| `TOP_K` | `3` | Default number of chunks retrieved |
-
----
-
-## 🚀 Deployment (Render)
-
-This repository includes a `render.yaml` blueprint configured for Python web services:
-
-1. Connect your repository to [Render](https://render.com/).
-2. Render will automatically detect `render.yaml` (`advanced-rag-api`) and configure `/health` probing.
-3. Add `PINECONE_API_KEY`, `GROQ_API_KEY`, and `GOOGLE_API_KEY` in the Render dashboard environment settings.
+```bash
+python -m pytest backend/tests -v
+```

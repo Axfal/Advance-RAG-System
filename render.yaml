@@ -1,9 +1,9 @@
 services:
   - type: web
-    name: advanced-rag-api
+    name: context-aware-rag-api
     env: python
     buildCommand: "cd backend && pip install -r requirements.txt"
-    startCommand: "cd backend && python app.py"
+    startCommand: "cd backend && uvicorn app:app --host 0.0.0.0 --port $PORT"
     healthCheckPath: /health
     envVars:
       - key: PINECONE_API_KEY
@@ -12,7 +12,11 @@ services:
         sync: false
       - key: GOOGLE_API_KEY
         sync: false
+      - key: SERPER_API_KEY
+        sync: false
       - key: PINECONE_INDEX_NAME
         value: advanced-rag-index
-      - key: PINECONE_ENVIRONMENT
-        value: gcp-starter
+      - key: LLM_PROVIDER
+        value: groq
+      - key: LLM_MODEL
+        value: llama-3.3-70b-versatile
